@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Price List Sembako &amp; Status Update (Viewer)</title>
+<style>
+  :root {
+    --bg: #FAF7F2;
+    --card: #FFF9EF;
+    --line: #DFD8C8;
+    --grid: #EAE4D7;
+    --ink: #434343;
+    --muted: #6F6B62;
+    --head-bg: #F5F1E6;
+    --sage: #7A8462;
+    --sage-dark: #5F684B;
+    --promo-bg: #E3F0F5;
+    --promo-fg: #2A5C70;
+    --up-bg: #FCE5DC;
+    --up-fg: #9B432C;
+    --down-bg: #E2EDE3;
+    --down-fg: #3A5E42;
+    --norm-bg: #ECEAE3;
+    --norm-fg: #55544E;
+  }
+  * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--ink); overflow-x: hidden; }
+  .wrap { max-width: 1120px; margin: 0 auto; }
+  .sheet {
+    background: var(--card);
+    border: 1.5px solid var(--line);
+    border-radius: 16px;
+    box-shadow: 0 8px 24px rgba(67, 67, 67, 0.08);
+    overflow: hidden;
+  }
+  .head {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--line);
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+    background: var(--head-bg);
+  }
+  .head h1 { margin: 0; font-size: 20px; font-weight: 700; }
+  .head-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .btn {
+    padding: 8px 14px; border-radius: 9px; border: 1px solid var(--sage);
+    background: var(--sage); color: #fff; font-weight: 600; font-size: 12.5px; cursor: pointer;
+  }
+  .btn:hover { background: var(--sage-dark); }
+  .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+  .btn.ghost { background: #fff; color: var(--ink); border-color: var(--line); }
+
+  .meta {
+    padding: 10px 20px;
+    border-bottom: 1px solid var(--line);
+    display: flex; flex-wrap: wrap; gap: 16px; align-items: center; font-size: 12.5px;
+  }
+  .meta strong { color: var(--muted); font-weight: 600; }
+
+  .chk-col { width: 46px; text-align: center; }
+  input[type="checkbox"].row-chk { width: 16px; height: 16px; accent-color: var(--sage); cursor: pointer; }
+  .toggle-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 7px 12px; border: 1.5px solid var(--line); border-radius: 8px;
+    background: #fff; color: var(--ink); font-size: 13px; font-weight: 600; cursor: pointer;
+    user-select: none;
+  }
+  .toggle-chip input { accent-color: var(--sage); cursor: pointer; }
+  .btn-mini {
+    padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line);
+    background: #fff; color: var(--ink); font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .btn-mini:hover { border-color: var(--sage); }
+
+  .toolbar {
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--line);
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    background: #FAF7F2;
+  }
+  input[type="text"], select {
+    padding: 7px 11px; border: 1.5px solid var(--line); border-radius: 8px;
+    background: #fff; color: var(--ink); font-size: 13px; outline: none;
+  }
+  input[type="text"]:focus, select:focus { border-color: var(--sage); }
+
+  .table-scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { border: 1px solid var(--grid); padding: 8px 11px; vertical-align: middle; }
+  thead th {
+    background: var(--head-bg); font-weight: 700; position: sticky; top: 0; z-index: 1; text-align: left;
+  }
+  th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  th.center, td.center { text-align: center; }
+
+  .old-price { color: var(--muted); font-size: 12px; }
+  .new-price { font-weight: 700; }
+  .diff-pos { color: var(--up-fg); font-weight: 700; }
+  .diff-neg { color: var(--down-fg); font-weight: 700; }
+  .diff-zero { color: var(--muted); font-weight: 600; }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap;
+  }
+  .badge.promo { background: var(--promo-bg); color: var(--promo-fg); }
+  .badge.up { background: var(--up-bg); color: var(--up-fg); }
+  .badge.down { background: var(--down-bg); color: var(--down-fg); }
+  .badge.normal { background: var(--norm-bg); color: var(--norm-fg); }
+
+  .updated { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+  .footer-note {
+    padding: 11px 20px; font-size: 12px; color: var(--muted);
+    background: var(--head-bg); border-top: 1px solid var(--line);
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
+  }
+
+  /* Mode Capture Khusus Broadcast HP */
+  body.capture-mode {
+    padding: 8px;
+    background: var(--bg);
+    -webkit-text-size-adjust: 100%;
+  }
+  body.capture-mode .wrap {
+    max-width: 460px;
+  }
+  body.capture-mode .sheet {
+    border-radius: 12px;
+    box-shadow: none;
+  }
+  body.capture-mode .head {
+    padding: 12px 14px;
+  }
+  body.capture-mode .head h1 {
+    font-size: 16px;
+  }
+  body.capture-mode .toolbar,
+  body.capture-mode .no-capture,
+  body.capture-mode #wa_copy_panel,
+  body.capture-mode .col-chk,
+  body.capture-mode .col-cat,
+  body.capture-mode .col-diff,
+  body.capture-mode .col-upd {
+    display: none !important;
+  }
+  body.capture-mode .meta {
+    padding: 8px 14px;
+    gap: 8px 12px;
+    font-size: 11px;
+  }
+  body.capture-mode .meta .meta-stat-hide {
+    display: none;
+  }
+  body.capture-mode .table-scroll {
+    overflow-x: visible;
+  }
+  body.capture-mode table {
+    table-layout: auto;
+    width: 100%;
+    font-size: 11.5px;
+  }
+  body.capture-mode th,
+  body.capture-mode td {
+    padding: 6px 5px;
+    word-break: normal;
+    overflow-wrap: normal;
+  }
+  body.capture-mode .col-name {
+    width: 100%;
+    min-width: 140px;
+  }
+  body.capture-mode .col-old,
+  body.capture-mode .col-new,
+  body.capture-mode .col-status {
+    width: 1%;
+    white-space: nowrap;
+  }
+  body.capture-mode .col-old,
+  body.capture-mode .col-new {
+    text-align: right;
+  }
+  body.capture-mode .badge {
+    padding: 2px 6px;
+    font-size: 10px;
+    gap: 3px;
+    white-space: nowrap;
+  }
+  body.capture-mode .footer-note {
+    padding: 8px 14px;
+    font-size: 11px;
+  }
+
+  @media (max-width: 640px) {
+    body:not(.capture-mode) { padding: 8px; }
+    body:not(.capture-mode) .head { padding: 12px 14px; }
+    body:not(.capture-mode) .head h1 { font-size: 17px; }
+    body:not(.capture-mode) .toolbar { padding: 10px 14px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="sheet">
+    <div class="head">
+      <div>
+        <h1>Price List Sembako &amp; Status Update</h1>
+        <div class="head-sub" id="capture_hint" style="display:none;">Mode Broadcast HP (siap capture)</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <button class="btn ghost no-capture" type="button" onclick="copyBroadcastText()">Copy Teks WA</button>
+        <button class="btn ghost" id="btn_capture" type="button" onclick="toggleCaptureMode()">Mode Capture</button>
+        <button class="btn no-capture" id="btn_refresh" onclick="loadFromSheet()">Refresh dari Sheet</button>
+      </div>
+    </div>
+
+    <div class="meta">
+      <div><strong>Acuan:</strong> <span id="ref_date">27-12-2026 09:12 WIB</span></div>
+      <div><strong>Last Update:</strong> <span id="last_update">-</span></div>
+      <div class="meta-stat-hide"><strong>Total:</strong> <span id="stat_total">0</span></div>
+      <div class="meta-stat-hide"><strong>Promo:</strong> <span id="stat_promo">0</span></div>
+      <div class="meta-stat-hide"><strong>Naik:</strong> <span id="stat_up">0</span></div>
+      <div class="meta-stat-hide"><strong>Turun:</strong> <span id="stat_down">0</span></div>
+      <div class="meta-stat-hide"><strong>Normal:</strong> <span id="stat_norm">0</span></div>
+      <div><strong>Terpilih:</strong> <span id="stat_selected">0</span></div>
+    </div>
+
+    <div class="toolbar">
+      <input type="text" id="q_input" placeholder="Cari kategori atau nama item..." oninput="render()" style="flex:1;min-width:200px;">
+      <select id="cat_filter" onchange="render()">
+        <option value="">Semua Kategori</option>
+      </select>
+      <select id="status_filter" onchange="render()">
+        <option value="">Semua Status Ikon</option>
+        <option value="promo">Promo</option>
+        <option value="up">Harga Naik</option>
+        <option value="down">Harga Turun</option>
+        <option value="normal">Normal</option>
+      </select>
+      <label class="toggle-chip">
+        <input type="checkbox" id="selected_only" onchange="render()">
+        Hanya Terpilih
+      </label>
+      <button type="button" class="btn-mini" onclick="selectVisible(true)">Centang Tampilan</button>
+      <button type="button" class="btn-mini" onclick="clearSelection()">Reset Centang</button>
+    </div>
+
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th class="chk-col col-chk"><input type="checkbox" id="chk_all" class="row-chk" title="Pilih semua yang tampil" onchange="toggleSelectAll(this.checked)"></th>
+            <th class="col-cat" style="width:135px;">Kategori</th>
+            <th class="col-name">Nama Item</th>
+            <th class="num col-old" style="width:115px;">Harga Lama</th>
+            <th class="num col-new" style="width:115px;">Harga Baru</th>
+            <th class="num col-diff" style="width:95px;">Selisih (%)</th>
+            <th class="center col-status" style="width:145px;">Status Ikon</th>
+            <th class="col-upd" style="width:155px;">Terakhir Update</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+
+    <div id="wa_copy_panel" style="display:none;padding:10px 14px;border-top:1px solid var(--line);background:#FAF7F2;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:12px;font-weight:700;">
+        <span>Teks WA (tap lalu Salin)</span>
+        <button type="button" class="btn-mini" onclick="document.getElementById('wa_copy_panel').style.display='none'">Tutup</button>
+      </div>
+      <textarea id="wa_copy_text" rows="6" readonly onclick="this.select()" style="width:100%;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:12px;background:#fff;"></textarea>
+    </div>
+
+    <div class="footer-note">
+      <span id="last_sync">Last Update: -</span>
+      <span id="toast_msg" style="font-weight:600;color:var(--sage-dark);"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+const API_URL = 'https://script.google.com/macros/s/AKfycbxqGlBdcC2QYjQ7VdeZzEmOAVpzi8YivHEcsUGfEgie7JU8K0Dzzo4NtQjgDKqK3pXZ/exec';
+
+const FALLBACK_ITEMS = [
+  { cat: 'Beras', name: 'Beras Ramos Setra 5 kg', oldPrice: 72000, newPrice: 74500, status: 'up', updated: '26-12-2026 14:10 WIB', selected: false },
+  { cat: 'Beras', name: 'Beras Ketan Putih 1 kg', oldPrice: 18500, newPrice: 18500, status: 'normal', updated: '20-12-2026 09:00 WIB', selected: false },
+  { cat: 'Minyak Goreng', name: 'Minyak Goreng Pouch 2 L', oldPrice: 38000, newPrice: 34500, status: 'promo', updated: '27-12-2026 08:15 WIB', selected: false },
+  { cat: 'Minyak Goreng', name: 'Minyak Goreng Curah 1 L', oldPrice: 16500, newPrice: 17200, status: 'up', updated: '25-12-2026 16:40 WIB', selected: false },
+  { cat: 'Gula', name: 'Gula Pasir Lokal 1 kg', oldPrice: 17500, newPrice: 17000, status: 'down', updated: '26-12-2026 11:20 WIB', selected: false },
+  { cat: 'Gula', name: 'Gula Merah Aren 1 kg', oldPrice: 26000, newPrice: 26000, status: 'normal', updated: '10-12-2026 10:00 WIB', selected: false },
+  { cat: 'Telur', name: 'Telur Ayam Negeri 1 kg', oldPrice: 29500, newPrice: 31000, status: 'up', updated: '27-12-2026 07:50 WIB', selected: false },
+  { cat: 'Telur', name: 'Telur Puyuh 1 kg', oldPrice: 36000, newPrice: 34000, status: 'down', updated: '18-12-2026 13:05 WIB', selected: false },
+  { cat: 'Tepung', name: 'Tepung Terigu Segitiga 1 kg', oldPrice: 13000, newPrice: 12500, status: 'promo', updated: '26-12-2026 15:30 WIB', selected: false },
+  { cat: 'Tepung', name: 'Tepung Tapioka 1 kg', oldPrice: 12000, newPrice: 12000, status: 'normal', updated: '05-12-2026 08:30 WIB', selected: false },
+  { cat: 'Bumbu & Mie', name: 'Kecap Manis Botol 600 ml', oldPrice: 22500, newPrice: 21000, status: 'down', updated: '24-12-2026 12:00 WIB', selected: false },
+  { cat: 'Bumbu & Mie', name: 'Mie Instan Dus (40 pcs)', oldPrice: 116000, newPrice: 119000, status: 'up', updated: '12-12-2026 17:15 WIB', selected: false },
+  { cat: 'Beras', name: 'Beras Pandan Wangi 5 kg', oldPrice: 82000, newPrice: 79500, status: 'promo', updated: '27-12-2026 08:40 WIB', selected: false },
+  { cat: 'Bumbu & Mie', name: 'Bawang Merah Brebes 1 kg', oldPrice: 38000, newPrice: 40000, status: 'up', updated: '27-12-2026 08:50 WIB', selected: false }
+];
+
+let items = [...FALLBACK_ITEMS];
+let captureMode = false;
+let autoSelectedOnlyInCapture = false;
+
+function showToast(msg) {
+  const el = document.getElementById('toast_msg');
+  if (!el) return;
+  el.textContent = msg || '';
+  clearTimeout(showToast._t);
+  if (msg) showToast._t = setTimeout(() => { el.textContent = ''; }, 2500);
+}
+
+function toggleCaptureMode() {
+  captureMode = !captureMode;
+  const selOnly = document.getElementById('selected_only');
+  const hasSelected = items.some(x => Boolean(x.selected));
+
+  if (captureMode) {
+    if (hasSelected && !selOnly.checked) {
+      selOnly.checked = true;
+      autoSelectedOnlyInCapture = true;
+    }
+    document.body.classList.add('capture-mode');
+    document.getElementById('btn_capture').textContent = 'Keluar Capture';
+    document.getElementById('capture_hint').style.display = 'block';
+  } else {
+    if (autoSelectedOnlyInCapture) {
+      selOnly.checked = false;
+      autoSelectedOnlyInCapture = false;
+    }
+    document.body.classList.remove('capture-mode');
+    document.getElementById('btn_capture').textContent = 'Mode Capture';
+    document.getElementById('capture_hint').style.display = 'none';
+  }
+  render();
+}
+
+function buildBroadcastText() {
+  const selected = items.filter(x => x.selected);
+  const list = selected.length ? selected : getFilteredItems();
+  if (!list.length) return '';
+  const upd = document.getElementById('last_update').textContent || '-';
+  return [
+    `*Update Price List Sembako* (${upd})`,
+    ...list.map(x => {
+      const oldP = parsePriceValue(x.oldPrice);
+      const newP = parsePriceValue(x.newPrice);
+      const tag = x.status === 'promo' ? ' [PROMO]' : x.status === 'up' ? ' ▲' : x.status === 'down' ? ' ▼' : '';
+      return `• ${x.name}: *${fmtRp(newP)}*${oldP !== newP ? ` (dari ${fmtRp(oldP)})` : ''}${tag}`;
+    })
+  ].join('\n');
+}
+
+function fallbackCopyText(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.top = '0';
+  ta.style.left = '-9999px';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  ta.setSelectionRange(0, ta.value.length);
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch (err) {
+    ok = false;
+  }
+  document.body.removeChild(ta);
+  return ok;
+}
+
+function showCopyPanel(text) {
+  const panel = document.getElementById('wa_copy_panel');
+  const ta = document.getElementById('wa_copy_text');
+  if (!panel || !ta) return;
+  ta.value = text;
+  panel.style.display = 'block';
+  ta.focus();
+  ta.select();
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  showToast('Tap kotak teks lalu pilih Salin');
+}
+
+function copyBroadcastText() {
+  const selected = items.filter(x => x.selected);
+  const list = selected.length ? selected : getFilteredItems();
+  const text = buildBroadcastText();
+  if (!text) return showToast('Tidak ada item untuk disalin');
+
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(
+      () => showToast(`Tersalin ${list.length} item untuk WA`),
+      () => {
+        if (fallbackCopyText(text)) {
+          showToast(`Tersalin ${list.length} item untuk WA`);
+        } else {
+          showCopyPanel(text);
+        }
+      }
+    );
+    return;
+  }
+
+  if (fallbackCopyText(text)) {
+    showToast(`Tersalin ${list.length} item untuk WA`);
+  } else {
+    showCopyPanel(text);
+  }
+}
+
+function normalizeStatus(raw) {
+  const s = String(raw || '').toLowerCase();
+  if (s.includes('promo')) return 'promo';
+  if (s.includes('naik') || s.includes('up') || s.includes('▲') || s.includes('🔺')) return 'up';
+  if (s.includes('turun') || s.includes('down') || s.includes('▼') || s.includes('🔻')) return 'down';
+  return 'normal';
+}
+
+function statusBadge(st) {
+  const map = {
+    promo: ['promo', '🏷️ Promo'],
+    up: ['up', '▲ Naik'],
+    down: ['down', '▼ Turun'],
+    normal: ['normal', '➖ Normal']
+  };
+  const [cls, label] = map[st] || map.normal;
+  return `<span class="badge ${cls}">${label}</span>`;
+}
+
+function parseDateInput(dateInput) {
+  if (!dateInput) return new Date();
+  if (dateInput instanceof Date) return dateInput;
+  const s = String(dateInput).trim();
+  const wibMatch = s.match(/^(\d{2})-(\d{2})-(\d{4})\s+(\d{2}:\d{2})(?:\s*WIB)?$/i);
+  if (wibMatch) {
+    return new Date(`${wibMatch[3]}-${wibMatch[2]}-${wibMatch[1]}T${wibMatch[4]}:00+07:00`);
+  }
+  const isoMatch = s.match(/^(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}:\d{2})(?::\d{2})?$/);
+  if (isoMatch) {
+    return new Date(`${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}T${isoMatch[4]}:00+07:00`);
+  }
+  return new Date(s);
+}
+
+function formatWibDateTime(dateInput) {
+  const d = parseDateInput(dateInput);
+  if (isNaN(d.getTime())) return String(dateInput || '-');
+  const parts = new Intl.DateTimeFormat('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  }).formatToParts(d);
+  const get = type => (parts.find(p => p.type === type) || {}).value || '';
+  return `${get('day')}-${get('month')}-${get('year')} ${get('hour')}:${get('minute')} WIB`;
+}
+
+function updateRefClock() {
+  const el = document.getElementById('ref_date');
+  if (el) el.textContent = formatWibDateTime(new Date());
+}
+
+function updateLastUpdateDisplay(val) {
+  const formatted = val ? formatWibDateTime(val) : '-';
+  const topEl = document.getElementById('last_update');
+  const footEl = document.getElementById('last_sync');
+  if (topEl) topEl.textContent = formatted;
+  if (footEl) footEl.textContent = 'Last Update: ' + formatted;
+}
+
+function parsePriceValue(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+  const s = String(v ?? '').trim();
+  if (!s) return 0;
+  const cleaned = s.replace(/[^0-9.,-]/g, '');
+  if (!cleaned) return 0;
+  if (/^-?\d{1,3}(\.\d{3})+$/.test(cleaned)) return Number(cleaned.replace(/\./g, ''));
+  if (/^-?\d{1,3}(\.\d{3})*,\d+$/.test(cleaned)) return Number(cleaned.replace(/\./g, '').replace(',', '.'));
+  if (/^-?\d+,\d+$/.test(cleaned)) return Number(cleaned.replace(',', '.'));
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function fmtRp(n) {
+  return 'Rp' + Number(n || 0).toLocaleString('id-ID');
+}
+
+function escapeHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+}
+
+function populateCategories() {
+  const sel = document.getElementById('cat_filter');
+  const prev = sel.value;
+  const cats = [...new Set(items.map(x => x.cat).filter(Boolean))].sort();
+  sel.innerHTML = '<option value="">Semua Kategori</option>' +
+    cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+  if (cats.includes(prev)) sel.value = prev;
+}
+
+function parseSelected(raw) {
+  if (typeof raw === 'boolean') return raw;
+  const s = String(raw ?? '').trim().toLowerCase();
+  return s === 'true' || s === '1' || s === 'yes' || s === 'checked';
+}
+
+function renderStats() {
+  document.getElementById('stat_total').textContent = items.length;
+  document.getElementById('stat_promo').textContent = items.filter(x => x.status === 'promo').length;
+  document.getElementById('stat_up').textContent = items.filter(x => x.status === 'up').length;
+  document.getElementById('stat_down').textContent = items.filter(x => x.status === 'down').length;
+  document.getElementById('stat_norm').textContent = items.filter(x => x.status === 'normal').length;
+  document.getElementById('stat_selected').textContent = items.filter(x => Boolean(x.selected)).length;
+}
+
+function getFilteredItems() {
+  const q = (document.getElementById('q_input').value || '').trim().toLowerCase();
+  const cat = document.getElementById('cat_filter').value;
+  const st = document.getElementById('status_filter').value;
+  const selectedOnly = document.getElementById('selected_only').checked;
+
+  return items.filter(x => {
+    if (selectedOnly && !x.selected) return false;
+    if (cat && x.cat !== cat) return false;
+    if (st && x.status !== st) return false;
+    if (!q) return true;
+    return String(x.name || '').toLowerCase().includes(q) || String(x.cat || '').toLowerCase().includes(q);
+  });
+}
+
+function toggleRowSelected(key, checked) {
+  const target = items.find(x => x._key === key);
+  if (target) target.selected = Boolean(checked);
+  renderStats();
+  syncSelectAllCheckbox();
+}
+
+function selectVisible(checked) {
+  const visibleKeys = new Set(getFilteredItems().map(x => x._key));
+  items.forEach(x => {
+    if (visibleKeys.has(x._key)) x.selected = Boolean(checked);
+  });
+  render();
+}
+
+function clearSelection() {
+  items.forEach(x => { x.selected = false; });
+  render();
+}
+
+function toggleSelectAll(checked) {
+  selectVisible(checked);
+}
+
+function syncSelectAllCheckbox() {
+  const chkAll = document.getElementById('chk_all');
+  if (!chkAll) return;
+  const filtered = getFilteredItems();
+  if (!filtered.length) {
+    chkAll.checked = false;
+    chkAll.indeterminate = false;
+    return;
+  }
+  const checkedCount = filtered.filter(x => x.selected).length;
+  chkAll.checked = checkedCount === filtered.length;
+  chkAll.indeterminate = checkedCount > 0 && checkedCount < filtered.length;
+}
+
+function render() {
+  items.forEach((x, idx) => {
+    if (!x._key) x._key = `${x.row ?? idx}-${x.name}`;
+  });
+  renderStats();
+  const filtered = getFilteredItems();
+
+  document.getElementById('tbody').innerHTML = filtered.map(x => {
+    const oldP = parsePriceValue(x.oldPrice);
+    const newP = parsePriceValue(x.newPrice);
+    const pct = oldP > 0 ? ((newP - oldP) / oldP) * 100 : 0;
+    const pctText = (pct > 0 ? '+' : '') + pct.toFixed(1) + '%';
+    const pctCls = pct > 0.05 ? 'diff-pos' : (pct < -0.05 ? 'diff-neg' : 'diff-zero');
+    const checkedAttr = x.selected ? 'checked' : '';
+    return `
+      <tr>
+        <td class="chk-col col-chk"><input type="checkbox" class="row-chk" ${checkedAttr} onchange="toggleRowSelected('${escapeHtml(x._key)}', this.checked)"></td>
+        <td class="col-cat">${escapeHtml(x.cat)}</td>
+        <td class="col-name"><strong>${escapeHtml(x.name)}</strong></td>
+        <td class="num old-price col-old">${fmtRp(oldP)}</td>
+        <td class="num new-price col-new">${fmtRp(newP)}</td>
+        <td class="num col-diff ${pctCls}">${pctText}</td>
+        <td class="center col-status">${statusBadge(x.status)}</td>
+        <td class="updated col-upd">${escapeHtml(x.updated || '-')}</td>
+      </tr>
+    `;
+  }).join('');
+  syncSelectAllCheckbox();
+}
+
+async function loadFromSheet() {
+  const btn = document.getElementById('btn_refresh');
+  updateRefClock();
+  if (!API_URL) {
+    populateCategories();
+    render();
+    return;
+  }
+  btn.disabled = true;
+  try {
+    const res = await fetch(`${API_URL}?sheet=Price%20List&_=${Date.now()}`, { redirect: 'follow' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (data && Array.isArray(data.items)) {
+      items = data.items.map(it => {
+        const oldVal = parsePriceValue(it.oldPrice ?? it.hargaLama ?? it.old ?? 0);
+        const newVal = parsePriceValue(it.newPrice ?? it.hargaBaru ?? it.new ?? it.price ?? 0);
+        const rawStatus = it.status ?? it.statusIkon ?? it.badge ?? '';
+        const rawUpdated = it.updated ?? it.lastUpdate ?? it.terakhirUpdate ?? '';
+        const rawSelected = it.selected ?? it.checked ?? it.checkbox ?? it.colI ?? false;
+        return {
+          row: it.row,
+          _key: `${it.row ?? ''}-${it.name || it.namaItem || it.item || ''}`,
+          cat: it.cat || it.kategori || '',
+          name: it.name || it.namaItem || it.item || '',
+          oldPrice: oldVal,
+          newPrice: newVal,
+          status: normalizeStatus(rawStatus),
+          updated: rawUpdated ? formatWibDateTime(rawUpdated) : '',
+          selected: parseSelected(rawSelected)
+        };
+      });
+      const latestItemUpdate = items.map(x => x.updated).filter(Boolean).sort().pop();
+      updateLastUpdateDisplay(data.lastUpdate || data.updatedAt || latestItemUpdate || new Date());
+      populateCategories();
+      render();
+    } else {
+      throw new Error('Format JSON tidak sesuai');
+    }
+  } catch (err) {
+    console.error('Gagal memuat:', err);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+updateRefClock();
+updateLastUpdateDisplay(new Date());
+populateCategories();
+render();
+if (API_URL) loadFromSheet();
+</script>
+</body>
+</html>
