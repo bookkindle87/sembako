@@ -572,7 +572,10 @@
       <input type="text" id="ord_supplier" placeholder="Contoh: Shopee">
     </label>
     <div class="modal-field combo-wrap">
-      <span>Nama Item (Ketik &amp; pilih dari Price List)</span>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <span>Nama Item (Ketik &amp; pilih dari Price List)</span>
+        <button type="button" class="btn-mini" id="btn_refresh_modal_items" onclick="refreshModalPriceListItems()" style="padding:2px 8px;font-size:11px;">Refresh Item</button>
+      </div>
       <input type="text" id="ord_item_input" autocomplete="off" placeholder="Ketik nama item untuk memfilter..." onfocus="openOrderCombo()" oninput="filterOrderCombo()">
       <div class="combo-list" id="ord_combo_list"></div>
     </div>
@@ -786,10 +789,11 @@ async function loadFromSheet(){
   const btn = document.getElementById('btn_refresh');
   updateRefClock(); btn.disabled = true;
   try {
-    const r = await fetch(`${API_URL}?sheet=${encodeURIComponent(SHEET_NAME)}&_=${Date.now()}`, { redirect:'follow' });
+    const r = await fetch(`${API_URL}?sheet=${encodeURIComponent(SHEET_NAME)}&_=${Date.now()}`, { redirect:'follow', cache:'no-store' });
     const d = await r.json();
     if (d && Array.isArray(d.items)) {
-      items = d.items.map(it => ({ row:it.row, _key:`${it.row??''}-${it.name}`, cat:it.cat||'', name:it.name||'', oldPrice:parsePriceValue(it.oldPrice), newPrice:parsePriceValue(it.newPrice??it.price), status:normalizeStatus(it.status), updated:it.updated?formatWibDateTime(it.updated):'', selected:Boolean(it.selected) }));
+      try { localStorage.removeItem(ITEM_CACHE_STORAGE_KEY); } catch (_) {}
+      items = d.items.map(it => ({ row:it.row, _key:`${it.row??''}-${it.name}`, cat:it.cat||'', name:String(it.name||'').replace(/\s+/g, ' ').trim(), oldPrice:parsePriceValue(it.oldPrice), newPrice:parsePriceValue(it.newPrice??it.price), status:normalizeStatus(it.status), updated:it.updated?formatWibDateTime(it.updated):'', selected:Boolean(it.selected) }));
       populateOrderItemDropdown(getPriceListItemNames(), { allowCache: false });
       updateLastUpdateDisplay(d.lastUpdate || new Date());
       populateCategories();
@@ -851,7 +855,29 @@ function extractItemNamesFromPayload(payload) {
 }
 
 function getPriceListItemNames() {
-  return [...new Set((items || []).map(x => String(x?.name || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
+  const seen = new Set();
+  const out = [];
+  (items || []).forEach(x => {
+    const clean = String(x?.name || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(clean);
+  });
+  return out.sort((a, b) => a.localeCompare(b, 'id'));
+}
+
+async function refreshModalPriceListItems() {
+  const btn = document.getElementById('btn_refresh_modal_items');
+  if (btn) btn.disabled = true;
+  try {
+    await loadFromSheet();
+    populateOrderItemDropdown(getPriceListItemNames(), { allowCache: false });
+    openOrderCombo();
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
 
 function populateOrderItemDropdown(list, opts = {}) {
@@ -866,18 +892,24 @@ function renderOrderCombo(query) {
   const box = document.getElementById('ord_combo_list');
   if (!box) return;
   const q = String(query || '').trim().toLowerCase();
-  const filtered = q
-    ? orderDatabaseItems.filter(n => n.toLowerCase().includes(q)).slice(0, 1000)
+  const terms = q ? q.split(/\s+/).filter(Boolean) : [];
+  const filtered = terms.length
+    ? orderDatabaseItems.filter(n => {
+        const low = n.toLowerCase();
+        return terms.every(t => low.includes(t));
+      }).slice(0, 1000)
     : orderDatabaseItems.slice(0, 1000);
   if (!filtered.length) {
+    box._items = [];
     box.innerHTML = '<div class="combo-item" style="color:var(--muted);">Tidak ada item cocok (tetap bisa pakai teks ketikan)</div>';
     return;
   }
-  box.innerHTML = filtered.map(n =>
-    `<div class="combo-item" onmousedown="selectOrderComboItem('${escapeHtml(n).replace(/'/g, "\\'")}')">${escapeHtml(n)}</div>`
+  box._items = filtered;
+  box.innerHTML = filtered.map((n, idx) =>
+    `<div class="combo-item" data-idx="${idx}" onmousedown="selectOrderComboByIndex(${idx})">${escapeHtml(n)}</div>`
   ).join('');
+  box.scrollTop = 0;
 }
-
 function openOrderCombo() {
   renderOrderCombo(document.getElementById('ord_item_input')?.value || '');
   document.getElementById('ord_combo_list')?.classList.add('open');
@@ -886,6 +918,13 @@ function openOrderCombo() {
 function filterOrderCombo() {
   renderOrderCombo(document.getElementById('ord_item_input')?.value || '');
   document.getElementById('ord_combo_list')?.classList.add('open');
+}
+
+function selectOrderComboByIndex(idx) {
+  const box = document.getElementById('ord_combo_list');
+  const list = box && Array.isArray(box._items) ? box._items : orderDatabaseItems;
+  const val = list[idx] || '';
+  selectOrderComboItem(val);
 }
 
 function selectOrderComboItem(val) {
@@ -1065,7 +1104,12 @@ function openOrderModal(editId) {
   document.getElementById('ord_supplier').value = existing ? (existing.supplier || '') : '';
   const itemInp = document.getElementById('ord_item_input');
   itemInp.value = existing ? (existing.item || '') : '';
-  populateOrderItemDropdown(getPriceListItemNames());
+  const comboBox = document.getElementById('ord_combo_list');
+  if (comboBox) { comboBox.classList.remove('open'); comboBox.scrollTop = 0; }
+  populateOrderItemDropdown(getPriceListItemNames(), { allowCache: false });
+  if (!items.length) {
+    loadFromSheet().then(() => populateOrderItemDropdown(getPriceListItemNames(), { allowCache: false }));
+  }
   document.getElementById('ord_qty').value = existing ? String(existing.qty ?? 1) : '1';
   let unitVal = existing ? Number(existing.unitPrice || 0) : 0;
   if (!unitVal && existing && existing.totalFormula) {
