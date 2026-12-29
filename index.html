@@ -427,7 +427,8 @@
     .footer-note { padding: 9px 12px; font-size: 11.5px; }
   }
 
-</style>
+
+  </style>
 </head>
 <body class="hide-cat">
 <div class="wrap">
@@ -666,6 +667,18 @@
   </div>
 </div>
 
+
+<div class="modal-backdrop" id="confirm_price_modal" aria-hidden="true" style="z-index:1200;">
+  <div class="modal-card" style="max-width:380px;">
+    <h2 style="margin:0;font-size:16px;">Cek Angka Harga</h2>
+    <div id="confirm_price_body" style="font-size:13px;line-height:1.5;color:var(--ink);"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn ghost" id="btn_confirm_no">Tidak</button>
+      <button type="button" class="btn" id="btn_confirm_yes">Ya</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="edit_modal" aria-hidden="true">
   <div class="modal-card">
     <h2>Ubah Harga</h2>
@@ -680,6 +693,7 @@
     </div>
   </div>
 </div>
+
 <script>
 const API_URL = 'https://script.google.com/macros/s/AKfycbxqGlBdcC2QYjQ7VdeZzEmOAVpzi8YivHEcsUGfEgie7JU8K0Dzzo4NtQjgDKqK3pXZ/exec';
 const OMZET_2027_SPREADSHEET_ID = '1fjU6bcZlv8onrGSO_IL3YQAow57F3QZoFQZza5zxKbw';
@@ -852,38 +866,80 @@ async function savePriceEdit(){
   }
 }
 
+
+
+
+let _priceConfirmResolver = null;
+function askYesNoPriceConfirm(htmlMsg) {
+  const modal = document.getElementById('confirm_price_modal');
+  const body = document.getElementById('confirm_price_body');
+  const btnYes = document.getElementById('btn_confirm_yes');
+  const btnNo = document.getElementById('btn_confirm_no');
+  if (!modal || !body || !btnYes || !btnNo) return Promise.resolve(true);
+  body.innerHTML = htmlMsg;
+  modal.classList.add('open');
+  return new Promise(resolve => {
+    _priceConfirmResolver = resolve;
+    const finish = (val) => {
+      modal.classList.remove('open');
+      btnYes.onclick = null;
+      btnNo.onclick = null;
+      const r = _priceConfirmResolver;
+      _priceConfirmResolver = null;
+      if (r) r(val);
+    };
+    btnYes.onclick = () => finish(true);
+    btnNo.onclick = () => finish(false);
+  });
+}
+
 function startInlinePriceEdit(td, key) {
   if (!td || td.querySelector('input')) return;
   const t = items.find(x => x._key === key);
   if (!t) return;
   const prev = parsePriceValue(t.newPrice);
-  const input = document.createElement('input');
-  input.type = 'text';
-  input.inputMode = 'numeric';
-  input.value = Number(prev || 0).toLocaleString('id-ID');
-  input.className = 'inline-price-input';
-  input.addEventListener('input', () => formatThousandInput(input));
-  td.innerHTML = '';
-  td.appendChild(input);
-  input.focus();
-  input.select();
+  const inp = document.createElement('input');
+  inp.type = 'text';
+  inp.inputMode = 'numeric';
+  inp.className = 'inline-price-input';
+  inp.value = prev > 0 ? Number(prev).toLocaleString('id-ID') : '';
+  inp.addEventListener('input', () => formatThousandInput(inp));
+  inp.addEventListener('click', e => e.stopPropagation());
 
-  let done = false;
-  const cancel = () => {
-    if (done) return;
-    done = true;
-    td.textContent = fmtRp(prev);
+  let committed = false;
+  let suppressBlur = false;
+  const restore = () => {
+    td.textContent = fmtRp(t.newPrice);
   };
+
   const commit = async () => {
-    if (done) return;
-    done = true;
-    const next = parseDotNumber(input.value);
-    if (!Number.isFinite(next) || next <= 0 || next === prev) {
-      td.textContent = fmtRp(prev);
+    if (committed) return;
+    committed = true;
+    const next = parseDotNumber(inp.value);
+    if (!next || next <= 0 || next === prev) {
+      restore();
       return;
     }
-    td.classList.add('inline-saving');
-    td.textContent = fmtRp(next);
+
+    // Pengaman anti kurang/kelebihan nol saat tertekan Enter terlalu cepat
+    if (prev > 0 && Math.abs((next - prev) / prev) >= 0.2) {
+      const pct = (((next - prev) / prev) * 100).toFixed(1);
+      const sign = next > prev ? '+' : '';
+      const ok = await askYesNoPriceConfirm(
+        `Perubahan cukup besar untuk <strong>${escapeHtml(t.name)}</strong>:<br>${fmtRp(prev)} → <strong>${fmtRp(next)}</strong> (${sign}${pct}%)<br><br>Yakin simpan?`
+      );
+      if (!ok) {
+        committed = false;
+        suppressBlur = true;
+        setTimeout(() => {
+          inp.focus();
+          inp.select();
+          setTimeout(() => { suppressBlur = false; }, 120);
+        }, 0);
+        return;
+      }
+    }
+
     const oldStatus = t.status;
     const oldUpdated = t.updated;
     const oldOldPrice = t.oldPrice;
@@ -894,7 +950,10 @@ function startInlinePriceEdit(td, key) {
     t.status = next > prev ? 'up' : (next < prev ? 'down' : 'normal');
     t.updated = formatWibDateTime(new Date());
     t.selected = true;
+    t._saving = true;
     updateLastUpdateDisplay(t.updated);
+    render();
+
     try {
       const r = await fetch(API_URL, {
         method: 'POST',
@@ -911,7 +970,7 @@ function startInlinePriceEdit(td, key) {
       });
       const d = await r.json();
       if (!d.ok) throw new Error(d.error || 'Gagal update');
-      render();
+      t._saving = false;
       t._saveError = '';
       t._failedPrice = null;
       t._prevPrice = null;
@@ -923,6 +982,7 @@ function startInlinePriceEdit(td, key) {
       t.status = oldStatus;
       t.updated = oldUpdated;
       t.selected = oldSelected;
+      t._saving = false;
       t._saveError = e.message || 'Gagal menyimpan';
       t._failedPrice = next;
       t._prevPrice = prev;
@@ -931,11 +991,23 @@ function startInlinePriceEdit(td, key) {
     }
   };
 
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); commit(); }
-    else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      commit();
+    } else if (e.key === 'Escape') {
+      committed = true;
+      restore();
+    }
   });
-  input.addEventListener('blur', commit);
+  inp.addEventListener('blur', () => {
+    if (!committed && !suppressBlur) commit();
+  });
+
+  td.innerHTML = '';
+  td.appendChild(inp);
+  inp.focus();
+  inp.select();
 }
 
 async function retryInlineSave(key) {
@@ -1804,16 +1876,25 @@ function generatePromoText(forceAuto = false) {
     ask: 'Tanya harga/varian'
   };
 
+  const updText = document.getElementById('last_update')?.textContent || formatWibDateTime(new Date());
   const lines = chosen.length
     ? chosen.map(x => {
         const tag = promoDraft[x._key]?.tag || 'ready';
         if (mode === 'channel') {
           return `- ${x.name} — _${tagLabel[tag]}_`;
         }
+        if (mode === 'broadcast') {
+          const o = parsePriceValue(x.oldPrice);
+          const n = parsePriceValue(x.newPrice);
+          const stTag = x.status === 'promo' ? ' [PROMO]' : x.status === 'up' ? ' [Naik]' : x.status === 'down' ? ' [Turun]' : '';
+          return `- ${x.name}: *${fmtRp(n)}*${o !== n ? ` (dari ${fmtRp(o)})` : ''}${stTag}`;
+        }
         const n = parsePriceValue(x.newPrice);
         return `- ${x.name} (${tag === 'promo' ? '*' + fmtRp(n) + '*' : fmtRp(n)}) — _${tagLabel[tag]}_`;
       })
-    : ['- Beras & kebutuhan dapur harian — _Ready di rak_', '- Minyak & bumbu sachet — _Baru turun stok_'];
+    : (mode === 'broadcast'
+        ? ['- Belum ada item dipilih']
+        : ['- Beras & kebutuhan dapur harian — _Ready di rak_', '- Minyak & bumbu sachet — _Baru turun stok_']);
 
   let header = '';
   let footer = '';
@@ -1830,10 +1911,9 @@ function generatePromoText(forceAuto = false) {
       `Booking via chat admin: WA ${STORE_WA}`
     ].join('\n');
   } else if (mode === 'broadcast') {
-    header = `*Khusus Pelanggan — ${batch}*`;
+    header = `*Update Price List Sembako* (${updText})`;
     footer = [
       '',
-      `Promo tertutup (${note.toLowerCase()}).`,
       `Balas chat ini untuk disiapkan tanpa antre: WA ${STORE_WA}`
     ].join('\n');
   } else {
