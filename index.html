@@ -668,10 +668,10 @@
             </div>
 
             <div class="flex items-center justify-end">
-              <button id="btnToggleSciKeys" type="button" class="px-3.5 py-2 rounded-xl bg-peachSurface/20 hover:bg-peachSurface/35 text-naivePeach text-xs font-extrabold">Hide Scientific</button>
+              <button id="btnToggleSciKeys" type="button" class="px-3.5 py-2 rounded-xl bg-peachSurface/20 hover:bg-peachSurface/35 text-naivePeach text-xs font-extrabold">Show Scientific</button>
             </div>
 
-            <div id="sciKeysGrid" class="grid grid-cols-6 gap-2 text-[11px] sm:text-xs">
+            <div id="sciKeysGrid" class="hidden grid grid-cols-6 gap-2 text-[11px] sm:text-xs">
               <button type="button" data-sci="MC" class="sci-btn py-2 rounded-xl bg-[#4E4439] hover:bg-[#615447] text-ivoryCard font-bold">mc</button>
               <button type="button" data-sci="M+" class="sci-btn py-2 rounded-xl bg-[#4E4439] hover:bg-[#615447] text-ivoryCard font-bold">m+</button>
               <button type="button" data-sci="M-" class="sci-btn py-2 rounded-xl bg-[#4E4439] hover:bg-[#615447] text-ivoryCard font-bold">m-</button>
@@ -1596,19 +1596,23 @@
         sciResultShown = false; sciExpr += key; renderSci();
       }
 
-      let sciKeysHidden = false;
-      document.getElementById('btnToggleSciKeys')?.addEventListener('click', () => {
-        sciKeysHidden = !sciKeysHidden;
-        document.getElementById('sciKeysGrid')?.classList.toggle('hidden', sciKeysHidden);
-        const btn = document.getElementById('btnToggleSciKeys');
-        if (btn) btn.textContent = sciKeysHidden ? 'Show Scientific' : 'Hide Scientific';
-      });
+      let sciKeysHidden = true;
+      const btnToggleSci = document.getElementById('btnToggleSciKeys');
+      if (btnToggleSci) {
+        btnToggleSci.textContent = sciKeysHidden ? 'Show Scientific' : 'Hide Scientific';
+        btnToggleSci.addEventListener('click', () => {
+          sciKeysHidden = !sciKeysHidden;
+          document.getElementById('sciKeysGrid')?.classList.toggle('hidden', sciKeysHidden);
+          btnToggleSci.textContent = sciKeysHidden ? 'Show Scientific' : 'Hide Scientific';
+        });
+      }
       document.querySelectorAll('[data-sci]').forEach(btn => btn.addEventListener('click', () => handleSciKey(btn.dataset.sci)));
       document.getElementById('btnSciClearHistory')?.addEventListener('click', () => {
         if (!state.sciHistory.length) return;
         state.sciHistory = []; persist(); renderSci(); pushSciHistoryToSheet('clearSciHistory', null);
         toast('History kalkulator & Import_Database E:H dibersihkan');
       });
+
       document.getElementById('sciTglDisplay')?.addEventListener('change', e => { const iso = normalizeHistoryDate(e.target.value); if (iso) state.sciDate = iso; persist(); renderSci(); });
       document.getElementById('sciItemInput')?.addEventListener('input', e => { state.sciItem = e.target.value; persist(); });
 
